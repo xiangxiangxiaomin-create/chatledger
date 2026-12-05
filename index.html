@@ -1,0 +1,827 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ChatLedger · 开单汇总助手</title>
+<style>
+  :root {
+    --green: #92D050;
+    --red: #FF0000;
+    --orange: #FFC000;
+    --ink: #1f2430;
+    --muted: #6b7280;
+    --line: #e5e7eb;
+    --bg: #f7f8fa;
+    --card: #ffffff;
+    --accent: #2563eb;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; font-family: -apple-system, "Segoe UI", "PingFang SC",
+      "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    background: var(--bg); color: var(--ink); line-height: 1.55;
+  }
+  .wrap { max-width: 960px; margin: 0 auto; padding: 24px 16px 48px; }
+  header { display: flex; flex-wrap: wrap; align-items: flex-start;
+    justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+  h1 { font-size: 28px; margin: 0; }
+  .subtitle { color: var(--muted); margin: 4px 0 0; font-size: 15px; }
+  .lang-toggle { display: flex; gap: 0; border: 1px solid var(--line);
+    border-radius: 8px; overflow: hidden; flex-shrink: 0; }
+  .lang-toggle button { border: 0; background: var(--card); padding: 8px 14px;
+    cursor: pointer; font-size: 14px; color: var(--ink); }
+  .lang-toggle button.active { background: var(--accent); color: #fff; }
+  .privacy { display: inline-block; background: #e8f5e9; color: #2e7d32;
+    border: 1px solid #a5d6a7; border-radius: 999px; padding: 6px 14px;
+    font-size: 13px; margin: 12px 0 20px; }
+  .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px;
+    margin-bottom: 20px; }
+  @media (max-width: 640px) { .steps { grid-template-columns: 1fr; } }
+  .step { background: var(--card); border: 1px solid var(--line);
+    border-radius: 12px; padding: 14px 16px; }
+  .step b { display: block; font-size: 15px; margin-bottom: 2px; }
+  .step span { color: var(--muted); font-size: 13px; }
+  .card { background: var(--card); border: 1px solid var(--line);
+    border-radius: 12px; padding: 18px; margin-bottom: 20px; }
+  .card h2 { font-size: 17px; margin: 0 0 12px; }
+  textarea { width: 100%; min-height: 190px; resize: vertical;
+    font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    font-size: 14px; padding: 12px; border: 1px solid var(--line);
+    border-radius: 8px; }
+  textarea:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .btn-row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
+  button { font-size: 15px; padding: 10px 18px; border-radius: 8px;
+    border: 1px solid var(--line); background: var(--card); cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  button.primary:hover { background: #1d4ed8; }
+  .summary-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px;
+    margin-bottom: 14px; }
+  @media (max-width: 640px) { .summary-grid { grid-template-columns: repeat(2, 1fr); } }
+  .sum-card { background: var(--bg); border: 1px solid var(--line);
+    border-radius: 10px; padding: 12px; text-align: center; }
+  .sum-card .num { font-size: 26px; font-weight: 700; line-height: 1.2; }
+  .sum-card .lbl { font-size: 13px; color: var(--muted); }
+  .manual-inputs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px;
+    margin-bottom: 16px; }
+  @media (max-width: 640px) { .manual-inputs { grid-template-columns: 1fr; } }
+  .manual-inputs label { display: block; font-size: 13px; color: var(--muted);
+    margin-bottom: 4px; }
+  .manual-inputs input { width: 100%; font-size: 15px; padding: 8px 10px;
+    border: 1px solid var(--line); border-radius: 8px; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { border: 1px solid var(--line); padding: 8px 10px; text-align: left; }
+  th { background: #f1f3f5; }
+  td input[type="number"] { width: 90px; font-size: 14px; padding: 4px 6px;
+    border: 1px solid var(--line); border-radius: 6px; }
+  tr.st-normal { background: var(--green); }
+  tr.st-inactive { background: var(--red); color: #fff; }
+  tr.st-returned { background: var(--orange); }
+  td.status { cursor: pointer; font-weight: 600; text-decoration: underline dotted; }
+  .hint { font-size: 13px; color: var(--muted); margin: 6px 0 0; }
+  .sub-block { margin-top: 22px; }
+  .sub-block h3 { font-size: 15px; margin: 0 0 8px; }
+  .unrec { background: #fff8e1; border: 1px solid #ffe082; border-radius: 8px;
+    padding: 10px 14px; font-size: 14px; }
+  .unrec li { margin: 2px 0; }
+  .empty { color: var(--muted); font-size: 14px; }
+  footer { text-align: center; color: var(--muted); font-size: 13px;
+    margin-top: 8px; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1 data-i18n="title">ChatLedger · 开单汇总助手</h1>
+      <p class="subtitle" data-i18n="subtitle">粘贴当天的群聊消息，一秒得到颜色分明的 Excel 台账。</p>
+    </div>
+    <div class="lang-toggle" role="group" aria-label="Language">
+      <button id="btn-zh" type="button" class="active">中文</button>
+      <button id="btn-en" type="button">English</button>
+    </div>
+  </header>
+
+  <span class="privacy" data-i18n="privacy">100% 本地处理 — 你粘贴的内容绝不会离开你的设备。</span>
+
+  <div class="steps">
+    <div class="step"><b data-i18n="step1t">1 · 粘贴消息</b><span data-i18n="step1d">把群里的开单消息复制粘贴进来</span></div>
+    <div class="step"><b data-i18n="step2t">2 · 一键解析</b><span data-i18n="step2d">自动识别单数、订单和电话机具</span></div>
+    <div class="step"><b data-i18n="step3t">3 · 导出 Excel</b><span data-i18n="step3d">带颜色的商户台账 + 每日汇总，两张表</span></div>
+  </div>
+
+  <section class="card">
+    <h2 data-i18n="pasteTitle">粘贴消息</h2>
+    <textarea id="input" data-i18n-ph="placeholder" placeholder="例如：
+张三 5 单
+李四 三单
+收件人：赵六
+手机号码：13800138000
+机具：大POS"></textarea>
+    <div class="btn-row">
+      <button id="btn-parse" type="button" class="primary" data-i18n="parse">解析</button>
+      <button id="btn-sample" type="button" data-i18n="sample">加载示例</button>
+      <button id="btn-clear" type="button" data-i18n="clear">清空</button>
+    </div>
+  </section>
+
+  <section class="card" id="results" hidden>
+    <h2 data-i18n="summaryTitle">每日汇总</h2>
+    <div class="summary-grid">
+      <div class="sum-card"><div class="num" id="sum-shipped">0</div><div class="lbl" data-i18n="shipped">总寄件</div></div>
+      <div class="sum-card"><div class="num" id="sum-activated">0</div><div class="lbl" data-i18n="activated">总激活</div></div>
+      <div class="sum-card"><div class="num" id="sum-returned">0</div><div class="lbl" data-i18n="returned">退件</div></div>
+      <div class="sum-card"><div class="num" id="sum-inactive">0</div><div class="lbl" data-i18n="inactive">未激活</div></div>
+      <div class="sum-card"><div class="num" id="sum-total">0</div><div class="lbl" data-i18n="total">总和</div></div>
+    </div>
+    <div class="manual-inputs">
+      <div><label for="in-leftover" data-i18n="leftover">遗留激</label><input id="in-leftover" type="number" min="0" value=""></div>
+      <div><label for="in-plates" data-i18n="plates">码牌</label><input id="in-plates" type="number" min="0" value=""></div>
+      <div><label for="in-amount" data-i18n="amount">金额</label><input id="in-amount" type="number" min="0" value=""></div>
+    </div>
+
+    <div class="sub-block">
+      <h3 data-i18n="countsTitle">每人单数</h3>
+      <table id="counts-table">
+        <thead><tr><th data-i18n="colName">姓名</th><th data-i18n="colOrders">单数</th></tr></thead>
+        <tbody></tbody>
+      </table>
+      <p class="empty" id="counts-empty" data-i18n="emptyCounts" hidden>暂无单数</p>
+    </div>
+
+    <div class="sub-block">
+      <h3 data-i18n="ledgerTitle">商户台账</h3>
+      <table id="ledger-table">
+        <thead><tr>
+          <th data-i18n="colName">姓名</th><th data-i18n="colPhone">电话</th>
+          <th data-i18n="colMachine">机具</th><th data-i18n="colStatus">状态</th>
+        </tr></thead>
+        <tbody></tbody>
+      </table>
+      <p class="empty" id="ledger-empty" data-i18n="emptyLedger" hidden>暂无商户</p>
+      <p class="hint" data-i18n="statusHint">点击状态可切换：正常 → 未激活 → 退</p>
+    </div>
+
+    <div class="sub-block">
+      <h3 data-i18n="unrecognizedTitle">未识别的行</h3>
+      <ul class="unrec" id="unrec-list"></ul>
+      <p class="empty" id="unrec-empty" data-i18n="emptyUnrec" hidden>无</p>
+    </div>
+
+    <div class="btn-row">
+      <button id="btn-xlsx" type="button" class="primary" data-i18n="exportXlsx">导出 Excel (.xlsx)</button>
+      <button id="btn-csv" type="button" data-i18n="exportCsv">导出 CSV</button>
+    </div>
+  </section>
+
+  <footer data-i18n="footer">ChatLedger · 单文件 · 零依赖 · 全部处理都在你的浏览器本地完成。</footer>
+</div>
+
+<script>
+'use strict';
+
+/* ---------------- i18n ---------------- */
+const I18N = {
+  zh: {
+    title: 'ChatLedger · 开单汇总助手',
+    subtitle: '粘贴当天的群聊消息，一秒得到颜色分明的 Excel 台账。',
+    privacy: '100% 本地处理 — 你粘贴的内容绝不会离开你的设备。',
+    step1t: '1 · 粘贴消息', step1d: '把群里的开单消息复制粘贴进来',
+    step2t: '2 · 一键解析', step2d: '自动识别单数、订单和电话机具',
+    step3t: '3 · 导出 Excel', step3d: '带颜色的商户台账 + 每日汇总，两张表',
+    pasteTitle: '粘贴消息',
+    placeholder: '例如：\n张三 5 单\n李四 三单\n收件人：赵六\n手机号码：13800138000\n机具：大POS',
+    parse: '解析', sample: '加载示例', clear: '清空',
+    summaryTitle: '每日汇总',
+    shipped: '总寄件', activated: '总激活', returned: '退件', inactive: '未激活', total: '总和',
+    leftover: '遗留激', plates: '码牌', amount: '金额',
+    countsTitle: '每人单数', ledgerTitle: '商户台账',
+    statusHint: '点击状态可切换：正常 → 未激活 → 退',
+    colName: '姓名', colPhone: '电话', colMachine: '机具', colStatus: '状态', colOrders: '单数',
+    unrecognizedTitle: '未识别的行',
+    exportXlsx: '导出 Excel (.xlsx)', exportCsv: '导出 CSV',
+    footer: 'ChatLedger · 单文件 · 零依赖 · 全部处理都在你的浏览器本地完成。',
+    status_normal: '正常', status_inactive: '未激活', status_returned: '退',
+    emptyCounts: '暂无单数', emptyLedger: '暂无商户', emptyUnrec: '无',
+    sheetLedger: '商户台账', sheetSummary: '每日汇总'
+  },
+  en: {
+    title: 'ChatLedger · Daily Order Tally',
+    subtitle: "Paste the day's chat messages. Get a clean, colour-coded Excel ledger in seconds.",
+    privacy: '100% local — nothing you paste ever leaves your device.',
+    step1t: '1 · Paste', step1d: "Copy the day's order messages from the group chat",
+    step2t: '2 · Parse', step2d: 'Counts, orders, phones and devices are recognised automatically',
+    step3t: '3 · Export Excel', step3d: 'Colour-coded ledger + daily summary, two sheets',
+    pasteTitle: 'Paste messages',
+    placeholder: 'e.g.:\n张三 5 单\n李四 三单\n收件人：赵六\n手机号码：13800138000\n机具：大POS',
+    parse: 'Parse', sample: 'Load sample', clear: 'Clear',
+    summaryTitle: 'Daily summary',
+    shipped: 'Total shipped', activated: 'Activated', returned: 'Returned', inactive: 'Inactive', total: 'Total',
+    leftover: 'Leftover activations', plates: 'Code plates', amount: 'Amount',
+    countsTitle: 'Orders per person', ledgerTitle: 'Merchant ledger',
+    statusHint: 'Click a status to cycle: Active → Inactive → Returned',
+    colName: 'Name', colPhone: 'Phone', colMachine: 'Device', colStatus: 'Status', colOrders: 'Orders',
+    unrecognizedTitle: 'Unrecognized lines',
+    exportXlsx: 'Export Excel (.xlsx)', exportCsv: 'Export CSV',
+    footer: 'ChatLedger · Single file · Zero dependencies · Everything runs locally in your browser.',
+    status_normal: 'Active', status_inactive: 'Inactive', status_returned: 'Returned',
+    emptyCounts: 'No counts yet', emptyLedger: 'No merchants yet', emptyUnrec: 'None',
+    sheetLedger: 'Ledger', sheetSummary: 'Daily summary'
+  }
+};
+const t = (key) => I18N[state.lang][key];
+
+/* ---------------- sample data (fictional only) ---------------- */
+const SAMPLE = [
+  '张三 5 单',
+  '李四 三单',
+  '王五 十二单',
+  '张三 5 单',
+  '今天辛苦了大家早点休息',
+  '收件人：赵六',
+  '手机号码：13800138000',
+  '收货地址：广东省深圳市南山区科技园1号',
+  '机具：大POS',
+  '话务员：小王',
+  '获客渠道：线上',
+  '客服二部：小李',
+  '收件人：陈七',
+  '手机号码：13800138001',
+  '收货地址：浙江省杭州市西湖区文三路2号',
+  '机具：电签版',
+  '话务员：小张',
+  '获客渠道：地推',
+  '客服二部：小陈',
+  '收件人：赵六',
+  '手机号码：13800138000',
+  '收货地址：广东省深圳市南山区科技园1号',
+  '机具：大POS',
+  '话务员：小王',
+  '获客渠道：线上',
+  '客服二部：小李'
+].join('\n');
+
+/* ---------------- state ---------------- */
+const state = {
+  lang: 'zh',
+  parsed: false,
+  counts: [],       // [[name, n]] in first-appearance order, last post wins
+  orders: [],       // [{name, phone, machine, status}] status: normal|inactive|returned
+  unrecognized: [], // raw lines
+  leftover: '', plates: '', amount: ''
+};
+const STATUS_ORDER = ['normal', 'inactive', 'returned'];
+const STATUS_FILL = { normal: 1, inactive: 2, returned: 3 }; // cellXfs index in styles.xml
+
+/* ---------------- Chinese numerals ---------------- */
+const CN_DIGIT = { '一': 1, '二': 2, '三': 3, '四': 4, '五': 5, '六': 6, '七': 7, '八': 8, '九': 9, '两': 2 };
+function cnToNum(s) {
+  if (/^\d+$/.test(s)) return parseInt(s, 10);
+  if (s === '十') return 10;
+  const m = s.match(/^([一二三四五六七八九两]?)十([一二三四五六七八九]?)$/);
+  if (m) {
+    const tens = m[1] ? CN_DIGIT[m[1]] : 1;
+    const ones = m[2] ? CN_DIGIT[m[2]] : 0;
+    return tens * 10 + ones;
+  }
+  if (s.length === 1 && CN_DIGIT[s] !== undefined) return CN_DIGIT[s];
+  return null;
+}
+
+/* ---------------- parser ---------------- */
+const COUNT_RE = /^([\u4e00-\u9fa5]{2,4})\s*[：:]?\s*(\d+|[一二三四五六七八九十两]+)\s*单\s*$/;
+const RECIPIENT_RE = /^收件人\s*[：:]\s*(.+)$/;
+const PHONE_RE = /手机号码\s*[：:]\s*(\d{11})/;
+const MACHINE_RE = /机具\s*[：:]\s*(.+?)\s*$/;
+
+function parseText(text) {
+  const lines = text.split(/\r?\n/);
+  const countMap = new Map(); // name -> n (last wins, insertion order kept)
+  const orders = [];
+  const seenPhones = new Set();
+  const unrecognized = [];
+
+  let i = 0;
+  while (i < lines.length) {
+    const raw = lines[i];
+    const line = raw.trim();
+    if (line === '') { i++; continue; }
+
+    const rec = line.match(RECIPIENT_RE);
+    if (rec) {
+      // Collect the block: until a blank line or the next 收件人： line.
+      const block = [line];
+      let j = i + 1;
+      while (j < lines.length) {
+        const l2 = lines[j].trim();
+        if (l2 === '' || RECIPIENT_RE.test(l2)) break;
+        block.push(l2);
+        j++;
+      }
+      const name = rec[1].trim();
+      let phone = null, machine = null;
+      for (const bl of block) {
+        if (phone === null) {
+          const pm = bl.match(PHONE_RE);
+          if (pm) phone = pm[1];
+        }
+        if (machine === null) {
+          const mm = bl.match(MACHINE_RE);
+          if (mm) machine = mm[1].trim();
+        }
+      }
+      if (phone && machine) {
+        if (!seenPhones.has(phone)) {
+          seenPhones.add(phone);
+          orders.push({ name, phone, machine, status: 'normal' });
+        }
+        // duplicate phone: first wins, repost silently dropped
+      } else {
+        // invalid block: every line goes to the unrecognized list
+        for (const bl of block) unrecognized.push(bl);
+      }
+      i = j;
+      continue;
+    }
+
+    const cm = line.match(COUNT_RE);
+    if (cm) {
+      const n = cnToNum(cm[2]);
+      if (n !== null) countMap.set(cm[1], n);
+      else unrecognized.push(line);
+      i++;
+      continue;
+    }
+
+    unrecognized.push(line);
+    i++;
+  }
+
+  return {
+    counts: Array.from(countMap.entries()),
+    orders,
+    unrecognized
+  };
+}
+
+/* ---------------- summary ---------------- */
+function computeSummary() {
+  const shipped = state.counts.length > 0
+    ? state.counts.reduce((a, c) => a + c[1], 0)
+    : state.orders.length;
+  const activated = state.orders.filter(o => o.status === 'normal').length;
+  const returned = state.orders.filter(o => o.status === 'returned').length;
+  const inactive = state.orders.filter(o => o.status === 'inactive').length;
+  return { shipped, activated, returned, inactive, total: state.orders.length };
+}
+
+/* ---------------- rendering ---------------- */
+const $ = (sel) => document.querySelector(sel);
+
+function applyI18n() {
+  document.documentElement.lang = state.lang === 'zh' ? 'zh-CN' : 'en';
+  document.querySelectorAll('[data-i18n]').forEach(el => {
+    const key = el.getAttribute('data-i18n');
+    if (I18N[state.lang][key] !== undefined) el.textContent = I18N[state.lang][key];
+  });
+  document.querySelectorAll('[data-i18n-ph]').forEach(el => {
+    const key = el.getAttribute('data-i18n-ph');
+    if (I18N[state.lang][key] !== undefined) el.setAttribute('placeholder', I18N[state.lang][key]);
+  });
+  document.title = t('title');
+  $('#btn-zh').classList.toggle('active', state.lang === 'zh');
+  $('#btn-en').classList.toggle('active', state.lang === 'en');
+}
+
+function renderSummary() {
+  const s = computeSummary();
+  $('#sum-shipped').textContent = s.shipped;
+  $('#sum-activated').textContent = s.activated;
+  $('#sum-returned').textContent = s.returned;
+  $('#sum-inactive').textContent = s.inactive;
+  $('#sum-total').textContent = s.total;
+}
+
+function renderCounts() {
+  const tbody = $('#counts-table tbody');
+  tbody.innerHTML = '';
+  state.counts.forEach(([name, n], idx) => {
+    const tr = document.createElement('tr');
+    const tdName = document.createElement('td');
+    tdName.textContent = name;
+    const tdCount = document.createElement('td');
+    const input = document.createElement('input');
+    input.type = 'number';
+    input.min = '0';
+    input.value = String(n);
+    input.setAttribute('aria-label', name);
+    input.addEventListener('change', () => {
+      const v = parseInt(input.value, 10);
+      state.counts[idx][1] = Number.isFinite(v) && v >= 0 ? v : 0;
+      input.value = String(state.counts[idx][1]);
+      renderSummary();
+    });
+    tdCount.appendChild(input);
+    tr.appendChild(tdName);
+    tr.appendChild(tdCount);
+    tbody.appendChild(tr);
+  });
+  $('#counts-empty').hidden = state.counts.length > 0;
+}
+
+function renderLedger() {
+  const tbody = $('#ledger-table tbody');
+  tbody.innerHTML = '';
+  state.orders.forEach((o, idx) => {
+    const tr = document.createElement('tr');
+    tr.className = 'st-' + o.status;
+    const tdName = document.createElement('td'); tdName.textContent = o.name;
+    const tdPhone = document.createElement('td'); tdPhone.textContent = o.phone;
+    const tdMachine = document.createElement('td'); tdMachine.textContent = o.machine;
+    const tdStatus = document.createElement('td');
+    tdStatus.className = 'status';
+    tdStatus.textContent = t('status_' + o.status);
+    tdStatus.addEventListener('click', () => {
+      const cur = STATUS_ORDER.indexOf(o.status);
+      o.status = STATUS_ORDER[(cur + 1) % STATUS_ORDER.length];
+      renderLedger();
+      renderSummary();
+    });
+    tr.appendChild(tdName);
+    tr.appendChild(tdPhone);
+    tr.appendChild(tdMachine);
+    tr.appendChild(tdStatus);
+    tbody.appendChild(tr);
+  });
+  $('#ledger-empty').hidden = state.orders.length > 0;
+}
+
+function renderUnrecognized() {
+  const ul = $('#unrec-list');
+  ul.innerHTML = '';
+  state.unrecognized.forEach(line => {
+    const li = document.createElement('li');
+    li.textContent = line;
+    ul.appendChild(li);
+  });
+  $('#unrec-empty').hidden = state.unrecognized.length > 0;
+}
+
+function renderAll() {
+  applyI18n();
+  renderSummary();
+  renderCounts();
+  renderLedger();
+  renderUnrecognized();
+}
+
+/* ---------------- actions ---------------- */
+function doParse() {
+  const result = parseText($('#input').value);
+  state.counts = result.counts;
+  state.orders = result.orders;
+  state.unrecognized = result.unrecognized;
+  state.parsed = true;
+  $('#results').hidden = false;
+  renderAll();
+  $('#results').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+function setLang(lang) {
+  state.lang = lang;
+  renderAll();
+}
+
+/* ---------------- minimal .xlsx writer (hand-rolled, zero deps) ---------------- */
+/* SheetJS Community Edition cannot write cell styles, so we build the file
+   ourselves: stored (uncompressed) ZIP + CRC32, inline strings, and a
+   styles.xml with the exact ledger fills (green FF92D050 / red FFFF0000 /
+   orange FFFFC000). Verified against openpyxl. */
+
+function escXml(s) {
+  return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+function colLetter(i) { return String.fromCharCode(65 + i); } // A..Z
+
+const _crcTable = (() => {
+  const table = new Int32Array(256);
+  for (let n = 0; n < 256; n++) {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+    table[n] = c;
+  }
+  return table;
+})();
+function crc32(u8) {
+  let crc = 0xFFFFFFFF;
+  for (let i = 0; i < u8.length; i++) crc = _crcTable[(crc ^ u8[i]) & 0xFF] ^ (crc >>> 8);
+  return (crc ^ 0xFFFFFFFF) >>> 0;
+}
+
+function zipStore(entries) {
+  // entries: [{name, data: Uint8Array}] — stored, no compression.
+  const chunks = [];
+  const central = [];
+  let offset = 0;
+  const enc = new TextEncoder();
+  const dosDate = 0x21; // 1980-01-01 placeholder date/time fields are filled below
+  const now = new Date();
+  const dosTime = ((now.getHours() & 31) << 11) | ((now.getMinutes() & 63) << 5) | ((now.getSeconds() >> 1) & 31);
+  const dosDay = (((now.getFullYear() - 1980) & 127) << 25) | (((now.getMonth() + 1) & 15) << 21) |
+    ((now.getDate() & 31) << 16) | dosTime;
+  void dosDate;
+
+  for (const e of entries) {
+    const nameBytes = enc.encode(e.name);
+    const crc = crc32(e.data);
+    const local = new DataView(new ArrayBuffer(30));
+    local.setUint32(0, 0x04034b50, true);
+    local.setUint16(4, 20, true);
+    local.setUint16(6, 0x0800, true); // UTF-8 flag
+    local.setUint16(8, 0, true);      // stored
+    local.setUint16(10, dosTime, true);
+    local.setUint16(12, dosDay >>> 16, true);
+    local.setUint32(14, crc, true);
+    local.setUint32(18, e.data.length, true);
+    local.setUint32(22, e.data.length, true);
+    local.setUint16(26, nameBytes.length, true);
+    local.setUint16(28, 0, true);
+    chunks.push(new Uint8Array(local.buffer), nameBytes, e.data);
+
+    const cen = new DataView(new ArrayBuffer(46));
+    cen.setUint32(0, 0x02014b50, true);
+    cen.setUint16(4, 20, true);
+    cen.setUint16(6, 20, true);
+    cen.setUint16(8, 0x0800, true);
+    cen.setUint16(10, 0, true);
+    cen.setUint16(12, dosTime, true);
+    cen.setUint16(14, dosDay >>> 16, true);
+    cen.setUint32(16, crc, true);
+    cen.setUint32(20, e.data.length, true);
+    cen.setUint32(24, e.data.length, true);
+    cen.setUint16(28, nameBytes.length, true);
+    cen.setUint16(30, 0, true);
+    cen.setUint16(32, 0, true);
+    cen.setUint16(34, 0, true);
+    cen.setUint16(36, 0, true);
+    cen.setUint32(38, 0, true);
+    cen.setUint32(42, offset, true);
+    central.push(new Uint8Array(cen.buffer), nameBytes);
+    offset += 30 + nameBytes.length + e.data.length;
+  }
+
+  const centralStart = offset;
+  let centralSize = 0;
+  for (const c of central) centralSize += c.length;
+  const end = new DataView(new ArrayBuffer(22));
+  end.setUint32(0, 0x06054b50, true);
+  end.setUint16(4, 0, true);
+  end.setUint16(6, 0, true);
+  end.setUint16(8, entries.length, true);
+  end.setUint16(10, entries.length, true);
+  end.setUint32(12, centralSize, true);
+  end.setUint32(16, centralStart, true);
+  end.setUint16(20, 0, true);
+
+  const total = offset + centralSize + 22;
+  const out = new Uint8Array(total);
+  let pos = 0;
+  for (const c of [...chunks, ...central, new Uint8Array(end.buffer)]) {
+    out.set(c, pos);
+    pos += c.length;
+  }
+  return out;
+}
+
+function strCell(ref, value, style) {
+  const s = style != null ? ' s="' + style + '"' : '';
+  return '<c r="' + ref + '"' + s + ' t="inlineStr"><is><t xml:space="preserve">' +
+    escXml(value) + '</t></is></c>';
+}
+function numCell(ref, value, style) {
+  const s = style != null ? ' s="' + style + '"' : '';
+  return '<c r="' + ref + '"' + s + '><v>' + value + '</v></c>';
+}
+
+function buildSheetXml(rows, colsXml) {
+  // rows: array of row arrays; each cell is {v, num?:bool, s?:number}
+  let xml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
+    '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
+    (colsXml || '');
+  xml += '<sheetData>';
+  rows.forEach((row, ri) => {
+    xml += '<row r="' + (ri + 1) + '">';
+    row.forEach((cell, ci) => {
+      const ref = colLetter(ci) + (ri + 1);
+      if (cell.num) xml += numCell(ref, cell.v, cell.s);
+      else xml += strCell(ref, cell.v, cell.s);
+    });
+    xml += '</row>';
+  });
+  xml += '</sheetData></worksheet>';
+  return xml;
+}
+
+function buildXlsxBlob() {
+  const s = computeSummary();
+  const lang = state.lang;
+  const sheet1Name = t('sheetLedger');
+  const sheet2Name = t('sheetSummary');
+  const H = lang === 'zh'
+    ? { name: '姓名', phone: '电话', machine: '机具', status: '状态', orders: '单数' }
+    : { name: 'Name', phone: 'Phone', machine: 'Device', status: 'Status', orders: 'Orders' };
+  const L = lang === 'zh'
+    ? { shipped: '总寄件', activated: '总激活', returned: '退件', inactive: '未激活', total: '总和',
+        leftover: '遗留激', plates: '码牌', amount: '金额' }
+    : { shipped: 'Total shipped', activated: 'Activated', returned: 'Returned', inactive: 'Inactive',
+        total: 'Total', leftover: 'Leftover activations', plates: 'Code plates', amount: 'Amount' };
+
+  // Sheet 1 — merchant ledger
+  const rows1 = [[
+    { v: H.name, s: 4 }, { v: H.phone, s: 4 }, { v: H.machine, s: 4 }, { v: H.status, s: 4 }
+  ]];
+  state.orders.forEach(o => {
+    const fill = STATUS_FILL[o.status];
+    rows1.push([
+      { v: o.name, s: fill }, { v: o.phone, s: fill },
+      { v: o.machine, s: fill }, { v: t('status_' + o.status), s: fill }
+    ]);
+  });
+  const sheet1Xml = buildSheetXml(rows1,
+    '<cols><col min="1" max="1" width="12"/><col min="2" max="2" width="16"/>' +
+    '<col min="3" max="3" width="12"/><col min="4" max="4" width="12"/></cols>');
+
+  // Sheet 2 — daily summary
+  const rows2 = [[{ v: H.name, s: 4 }, { v: H.orders, s: 4 }]];
+  state.counts.forEach(([name, n]) => {
+    rows2.push([{ v: name }, { v: n, num: true }]);
+  });
+  rows2.push([]); // blank row
+  const numOrStr = (val) => {
+    if (val === '' || val === null || val === undefined) return { v: '' };
+    const n = Number(val);
+    return Number.isFinite(n) && String(val).trim() !== '' ? { v: n, num: true } : { v: String(val) };
+  };
+  [
+    [L.shipped, s.shipped], [L.activated, s.activated], [L.returned, s.returned],
+    [L.inactive, s.inactive], [L.total, s.total],
+    [L.leftover, state.leftover], [L.plates, state.plates], [L.amount, state.amount]
+  ].forEach(([label, val]) => {
+    const cell = typeof val === 'number' ? { v: val, num: true } : numOrStr(val);
+    rows2.push([{ v: label }, cell]);
+  });
+  const sheet2Xml = buildSheetXml(rows2,
+    '<cols><col min="1" max="1" width="18"/><col min="2" max="2" width="14"/></cols>');
+
+  const stylesXml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
+    '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
+    '<fonts count="2">' +
+    '<font><sz val="11"/><name val="Calibri"/></font>' +
+    '<font><b/><sz val="11"/><name val="Calibri"/></font>' +
+    '</fonts>' +
+    '<fills count="5">' +
+    '<fill><patternFill patternType="none"/></fill>' +
+    '<fill><patternFill patternType="gray125"/></fill>' +
+    '<fill><patternFill patternType="solid"><fgColor rgb="FF92D050"/><bgColor rgb="FF92D050"/></patternFill></fill>' +
+    '<fill><patternFill patternType="solid"><fgColor rgb="FFFF0000"/><bgColor rgb="FFFF0000"/></patternFill></fill>' +
+    '<fill><patternFill patternType="solid"><fgColor rgb="FFFFC000"/><bgColor rgb="FFFFC000"/></patternFill></fill>' +
+    '</fills>' +
+    '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>' +
+    '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' +
+    '<cellXfs count="5">' +
+    '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>' +
+    '<xf numFmtId="0" fontId="0" fillId="2" borderId="0" xfId="0" applyFill="1"/>' +
+    '<xf numFmtId="0" fontId="0" fillId="3" borderId="0" xfId="0" applyFill="1"/>' +
+    '<xf numFmtId="0" fontId="0" fillId="4" borderId="0" xfId="0" applyFill="1"/>' +
+    '<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>' +
+    '</cellXfs>' +
+    '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>' +
+    '</styleSheet>';
+
+  const contentTypes =
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
+    '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
+    '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
+    '<Default Extension="xml" ContentType="application/xml"/>' +
+    '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>' +
+    '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>' +
+    '<Override PartName="/xl/worksheets/sheet2.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>' +
+    '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' +
+    '</Types>';
+
+  const rels =
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
+    '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+    '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>' +
+    '</Relationships>';
+
+  const workbookXml =
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
+    '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" ' +
+    'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
+    '<sheets>' +
+    '<sheet name="' + escXml(sheet1Name) + '" sheetId="1" r:id="rId1"/>' +
+    '<sheet name="' + escXml(sheet2Name) + '" sheetId="2" r:id="rId2"/>' +
+    '</sheets></workbook>';
+
+  const workbookRels =
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
+    '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+    '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>' +
+    '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet2.xml"/>' +
+    '<Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>' +
+    '</Relationships>';
+
+  const enc = new TextEncoder();
+  const zip = zipStore([
+    { name: '[Content_Types].xml', data: enc.encode(contentTypes) },
+    { name: '_rels/.rels', data: enc.encode(rels) },
+    { name: 'xl/workbook.xml', data: enc.encode(workbookXml) },
+    { name: 'xl/_rels/workbook.xml.rels', data: enc.encode(workbookRels) },
+    { name: 'xl/styles.xml', data: enc.encode(stylesXml) },
+    { name: 'xl/worksheets/sheet1.xml', data: enc.encode(sheet1Xml) },
+    { name: 'xl/worksheets/sheet2.xml', data: enc.encode(sheet2Xml) }
+  ]);
+  return new Blob([zip], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+}
+
+function downloadBlob(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function xlsxFilename() {
+  const d = new Date();
+  const p = (n) => String(n).padStart(2, '0');
+  return '开单汇总_' + d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + '.xlsx';
+}
+
+function exportXlsx() {
+  downloadBlob(buildXlsxBlob(), xlsxFilename());
+  return xlsxFilename();
+}
+
+function exportCsv() {
+  const H = state.lang === 'zh'
+    ? ['姓名', '电话', '机具', '状态'] : ['Name', 'Phone', 'Device', 'Status'];
+  const q = (v) => {
+    const s = String(v);
+    return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  };
+  const lines = [H.map(q).join(',')];
+  state.orders.forEach(o => {
+    lines.push([o.name, o.phone, o.machine, t('status_' + o.status)].map(q).join(','));
+  });
+  const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+  downloadBlob(blob, 'ledger.csv');
+}
+
+/* ---------------- wiring ---------------- */
+$('#btn-parse').addEventListener('click', doParse);
+$('#btn-sample').addEventListener('click', () => { $('#input').value = SAMPLE; });
+$('#btn-clear').addEventListener('click', () => {
+  $('#input').value = '';
+  state.counts = []; state.orders = []; state.unrecognized = [];
+  state.parsed = false;
+  $('#results').hidden = true;
+  renderAll();
+});
+$('#btn-zh').addEventListener('click', () => setLang('zh'));
+$('#btn-en').addEventListener('click', () => setLang('en'));
+$('#btn-xlsx').addEventListener('click', exportXlsx);
+$('#btn-csv').addEventListener('click', exportCsv);
+$('#in-leftover').addEventListener('input', (e) => { state.leftover = e.target.value; });
+$('#in-plates').addEventListener('input', (e) => { state.plates = e.target.value; });
+$('#in-amount').addEventListener('input', (e) => { state.amount = e.target.value; });
+
+applyI18n();
+
+/* Test hooks (used by the headless verification suite). */
+window.__app = {
+  state: () => ({
+    lang: state.lang,
+    parsed: state.parsed,
+    counts: state.counts.map(c => [c[0], c[1]]),
+    orders: state.orders.map(o => ({ ...o })),
+    unrecognized: [...state.unrecognized],
+    summary: computeSummary(),
+    leftover: state.leftover,
+    plates: state.plates,
+    amount: state.amount
+  }),
+  parse: parseText,
+  exportXlsx: buildXlsxBlob,
+  xlsxFilename,
+  sample: SAMPLE
+};
+</script>
+</body>
+</html>
